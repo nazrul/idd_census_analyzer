@@ -1,0 +1,89 @@
+# =============================================================================
+# IDD Census Analyzer - Application Configuration
+# =============================================================================
+
+spring:
+  application:
+    name: idd_census_analyzer
+
+  # Import API keys from the external config file.
+  # The 'optional:' prefix means the app won't fail if the file is missing
+  # (though API calls will fail without valid keys).
+  config:
+    import: optional:file:./config/api-keys.yml
+
+  # Thymeleaf configuration
+  thymeleaf:
+    cache: false  # Disable cache for development
+    prefix: classpath:/templates/
+    suffix: .html
+
+  # Spring AI - Vertex AI Gemini configuration
+  ai:
+    vertex:
+      ai:
+        gemini:
+          # Google Cloud Project ID
+          project-id: vertex-dev-468112
+          # Path to the Vertex AI service account credentials JSON file
+          credentials-uri: file:./vertex-api-key.json
+          # Vertex AI region
+          location: us-east1
+          # REST transport is required so credentials-uri is respected.
+          # GRPC ignores credentials-uri and requires GOOGLE_APPLICATION_CREDENTIALS env var.
+          transport: REST
+          chat:
+            options:
+              # Gemini model to use
+              model: gemini-2.5-flash
+              # Low temperature for deterministic, factual responses
+              temperature: 0.2
+
+# Census API key is loaded from config/api-keys.yml via spring.config.import
+# census:
+#   api:
+#     key: (provided by config/api-keys.yml)
+
+# Python virtual environment configuration
+app:
+  python:
+    # Override this if your Python executable is in a non-standard location
+    executable-path: ""
+    # Python script execution timeout in seconds
+    timeout-seconds: 120
+
+# Logging configuration
+logging:
+  level:
+    root: INFO
+    com.iddcensusanalyzer: DEBUG
+    # Spring AI framework — tool dispatch, prompt assembly, model calls
+    org.springframework.ai: DEBUG
+    org.springframework.ai.chat: DEBUG
+    org.springframework.ai.vertexai: DEBUG
+    # Google API client — HTTP requests to Vertex AI
+    com.google.api.client.http: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+
+# Spring Boot Actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: IDD Census Analyzer
+    description: AI-powered US demographic intelligence dashboard
+
+# Server configuration
+server:
+  port: 8080

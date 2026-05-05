@@ -1,0 +1,64 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '3.5.14'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.iddcensusanalyzer'
+version = '0.0.1-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencyManagement {
+    imports {
+        mavenBom "org.springframework.ai:spring-ai-bom:1.1.5"
+    }
+}
+
+dependencies {
+    // Spring Boot starters
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
+
+    // Spring AI 1.1 - Vertex AI Gemini integration
+    // Provides ChatClient auto-configuration, @Tool annotation, and tool-calling support.
+    implementation 'org.springframework.ai:spring-ai-starter-model-vertex-ai-gemini'
+
+    // Spring Boot Actuator for production-grade health checks (/actuator/health)
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+
+    // Testing
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+
+    // Playwright for E2E browser testing
+    testImplementation 'com.microsoft.playwright:playwright:1.52.0'
+
+    // CommonMark for robust Markdown to HTML conversion
+    implementation 'org.commonmark:commonmark:0.22.0'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    // Only run the heavy CLI installation if explicitly requested
+    if (project.hasProperty('installPlaywright')) {
+        dependsOn installPlaywright
+    }
+}
+
+// Playwright CLI — install browser binaries before tests
+// Usage: ./gradlew installPlaywright OR ./gradlew test -PinstallPlaywright
+task installPlaywright(type: JavaExec) {
+    description = 'Install Playwright browser binaries (Chromium) and OS dependencies'
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.microsoft.playwright.CLI'
+    args = ['install', '--with-deps', 'chromium']
+}

@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="IDD Census Analyzer - AI-powered US demographic intelligence dashboard using ACS S1810 cognitive difficulty data as an IDD proxy.">
+    <title>IDD Census Analyzer</title>
+
+    <!-- HTMX -->
+    <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+
+    <!-- Plotly.js - loaded globally so it's available when HTMX swaps in chart HTML -->
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+
+    <!-- Google Fonts - Public Sans + Material Symbols -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+
+    <style>
+        /* ===== DESIGN TOKENS (Therap-inspired) ===== */
+        :root {
+            --primary: #2c5282;
+            --primary-hover: #1e3a5f;
+            --primary-light: #d4e3ff;
+            --gold-start: #D4AF37;
+            --gold-end: #FFD700;
+            --panel-header: #d4e6f1;
+            --panel-header-hover: #b8d9ee;
+            --surface: #f6fafe;
+            --surface-low: #f0f4f8;
+            --surface-card: #ffffff;
+            --border: #c3c6d0;
+            --border-light: #e2e8f0;
+            --text-primary: #171c1f;
+            --text-secondary: #43474f;
+            --text-muted: #737780;
+            --error: #ba1a1a;
+            --error-bg: #ffdad6;
+            --shadow-card: 0px 2px 4px rgba(0,0,0,0.05);
+            --radius: 4px;
+            --radius-lg: 8px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Public Sans', sans-serif;
+            background: var(--surface);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+
+        /* ===== TOP NAV BAR (Gold gradient) ===== */
+        .top-nav {
+            background: linear-gradient(90deg, var(--gold-start), var(--gold-end));
+            border-bottom: 1px solid rgba(180, 140, 20, 0.3);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            position: sticky; top: 0; z-index: 50;
+        }
+        .top-nav-inner {
+            max-width: 1440px; margin: 0 auto;
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 24px;
+        }
+        .nav-brand {
+            font-size: 20px; font-weight: 900; color: var(--primary);
+            letter-spacing: -0.5px; text-decoration: none;
+        }
+        .nav-links { display: flex; gap: 24px; align-items: center; }
+        .nav-links a {
+            font-size: 14px; font-weight: 500; color: var(--primary);
+            text-decoration: none; opacity: 0.8; transition: opacity 0.2s;
+        }
+        .nav-links a:hover, .nav-links a.active { opacity: 1; font-weight: 700; }
+        .nav-actions { display: flex; gap: 8px; align-items: center; }
+        .nav-icon-btn {
+            background: none; border: none; padding: 8px; cursor: pointer;
+            border-radius: var(--radius); color: var(--primary);
+            transition: background 0.2s;
+        }
+        .nav-icon-btn:hover { background: rgba(255,255,255,0.3); }
+
+        /* ===== PAGE TITLE SECTION ===== */
+        .page-title-section {
+            background: var(--surface-low);
+            padding: 40px 24px;
+        }
+        .page-title-inner { max-width: 1440px; margin: 0 auto; }
+        .page-title {
+            font-size: 32px; font-weight: 700; color: var(--primary);
+            letter-spacing: -0.02em; line-height: 1.2; margin-bottom: 6px;
+        }
+        .page-subtitle {
+            font-size: 16px; color: var(--text-secondary); line-height: 1.5;
+        }
+
+        /* ===== MAIN CONTENT ===== */
+        .main-content {
+            max-width: 1440px; margin: 0 auto; width: 100%;
+            padding: 24px; flex-grow: 1;
+            display: flex; flex-direction: column; gap: 24px;
+        }
+
+        /* ===== CARD PANEL ===== */
+        .card-panel {
+            background: var(--surface-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            box-shadow: var(--shadow-card);
+            overflow: hidden;
+        }
+        .card-header {
+            background: var(--panel-header);
+            padding: 10px 16px;
+            border-bottom: 1px solid var(--border);
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .card-header h3 {
+            font-size: 18px; font-weight: 600; color: var(--primary);
+            line-height: 1.4;
+        }
+        .card-body { padding: 24px; }
+
+        /* ===== ACTION ICON BUTTONS ===== */
+        .action-icon-btn {
+            background: none; border: none; cursor: pointer;
+            padding: 6px; border-radius: var(--radius);
+            color: var(--primary); display: flex; align-items: center;
+            transition: background 0.2s, color 0.2s;
+        }
+        .action-icon-btn .material-symbols-outlined { font-size: 20px; }
+        .action-icon-btn:hover { background: rgba(44, 82, 130, 0.1); }
+
+        /* ===== QUERY FORM ===== */
+        .query-input {
+            width: 100%; padding: 14px 16px;
+            background: white; border: 1px solid #cbd5e0;
+            border-radius: var(--radius-lg);
+            font-family: 'Public Sans', sans-serif;
+            font-size: 14px; color: var(--text-primary);
+            transition: border-color 0.2s, box-shadow 0.2s;
+            outline: none;
+        }
+        .query-input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(44, 82, 130, 0.15);
+        }
+        .query-input::placeholder { color: var(--text-muted); }
+
+        .form-row {
+            display: flex; flex-wrap: wrap;
+            justify-content: space-between; align-items: center;
+            gap: 12px; margin-top: 16px;
+        }
+        .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+        .pill-btn {
+            padding: 6px 16px; border: none; cursor: pointer;
+            background: var(--panel-header); color: var(--primary);
+            border-radius: 999px; font-size: 13px; font-weight: 400;
+            font-family: 'Public Sans', sans-serif;
+            transition: background 0.2s;
+        }
+        .pill-btn:hover { background: var(--panel-header-hover); }
+
+        .analyze-btn {
+            display: flex; align-items: center; gap: 8px;
+            padding: 12px 32px; border: none; cursor: pointer;
+            background: var(--primary); color: white;
+            border-radius: var(--radius-lg);
+            font-size: 14px; font-weight: 600;
+            font-family: 'Public Sans', sans-serif;
+            box-shadow: 0 2px 6px rgba(44, 82, 130, 0.2);
+            transition: background 0.2s, transform 0.1s;
+        }
+        .analyze-btn:hover { background: var(--primary-hover); transform: translateY(-1px); }
+        .analyze-btn:active { transform: translateY(0); }
+
+        /* ===== HTMX INDICATORS ===== */
+        .htmx-indicator { display: none; }
+        .htmx-request .htmx-indicator { display: flex; }
+        .htmx-request .submit-btn-text { display: none; }
+
+        /* ===== LOADING SPINNER ===== */
+        .spinner {
+            width: 20px; height: 20px;
+            border: 3px solid rgba(44, 82, 130, 0.3);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ===== PIPELINE EVENTS ===== */
+        .pipeline-panel { margin-bottom: 0; }
+        .pipeline-panel .card-body { padding: 12px 16px; }
+        #pipeline-events {
+            display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+        }
+        .pipeline-event {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 4px 12px;
+            background: var(--surface-low);
+            border: 1px solid var(--border-light);
+            border-radius: 999px;
+            animation: fadeSlideIn 0.3s ease-out;
+        }
+        .pipeline-icon { font-size: 14px; flex-shrink: 0; }
+        .pipeline-text { font-size: 12px; font-weight: 500; color: var(--primary); white-space: nowrap; }
+        .pipeline-time { display: none; }
+
+        @keyframes fadeSlideIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        /* ===== RESULT CONTAINER ===== */
+        #result-container { min-height: 200px; }
+        .result-empty {
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            padding: 64px 16px; text-align: center;
+        }
+        .result-empty-icon {
+            width: 56px; height: 56px;
+            background: var(--surface-low);
+            border-radius: 12px;
+            display: flex; align-items: center; justify-content: center;
+            margin-bottom: 16px;
+        }
+        .result-empty h4 {
+            font-size: 16px; font-weight: 500; color: var(--text-secondary);
+            margin-bottom: 8px;
+        }
+        .result-empty p {
+            font-size: 13px; color: var(--text-muted); max-width: 400px;
+        }
+
+        /* ===== PLOTLY CHART OVERRIDES ===== */
+        .js-plotly-plot { border-radius: var(--radius-lg); width: 100% !important; }
+        .js-plotly-plot .plotly { width: 100% !important; }
+        .js-plotly-plot .svg-container { width: 100% !important; }
+        #result-content { overflow: hidden; }
+        #result-content .grid > div { overflow: hidden; position: relative; }
+
+        /* ===== MARKDOWN RENDERED CONTENT ===== */
+        .markdown-content h2 { font-weight:700; font-size:20px; color:var(--primary); margin:20px 0 10px; }
+        .markdown-content h3 { font-weight:700; font-size:17px; color:var(--primary); margin:18px 0 8px; }
+        .markdown-content h4 { font-weight:700; font-size:15px; color:var(--primary); margin:16px 0 6px; }
+        .markdown-content p { margin:8px 0; }
+        .markdown-content ul, .markdown-content ol { margin:8px 0; padding-left:24px; }
+        .markdown-content li { margin:4px 0; }
+        .markdown-content strong { font-weight:700; }
+        .markdown-content em { font-style:italic; }
+        .markdown-content code { background:#e2e8f0; padding:2px 6px; border-radius:3px; font-size:13px; }
+
+        /* ===== FADE-IN ANIMATION ===== */
+        .animate-fade-in { animation: fadeSlideIn 0.5s ease-out; }
+
+        /* ===== FOOTER ===== */
+        .site-footer {
+            background: var(--surface-low);
+            border-top: 1px solid var(--border-light);
+            margin-top: 32px; padding: 16px 24px;
+        }
+        .footer-inner {
+            max-width: 1440px; margin: 0 auto;
+            display: flex; flex-wrap: wrap;
+            justify-content: space-between; align-items: center; gap: 12px;
+        }
+        .footer-text { font-size: 12px; color: var(--text-muted); }
+        .footer-links { display: flex; gap: 24px; }
+        .footer-links a {
+            font-size: 12px; color: var(--text-muted);
+            text-decoration: none; transition: color 0.2s;
+        }
+        .footer-links a:hover { color: var(--primary); text-decoration: underline; }
+        .footer-brand {
+            font-size: 12px; color: var(--primary); font-weight: 600;
+        }
+
+        /* ===== SCROLLBAR ===== */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--surface-low); }
+        ::-webkit-scrollbar-thumb { background: #b0b8c4; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #8b95a5; }
+
+        /* ===== RESPONSIVE ===== */
+        @media (max-width: 768px) {
+            .page-title { font-size: 24px; }
+            .form-row { flex-direction: column; align-items: stretch; }
+            .analyze-btn { width: 100%; justify-content: center; }
+            .footer-inner { flex-direction: column; text-align: center; }
+            .nav-links { display: none; }
+        }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <!-- Top Navigation Bar (Gold/Amber gradient) -->
+    <header class="top-nav">
+        <div class="top-nav-inner">
+            <a href="/" class="nav-brand">IDD Census Analyzer</a>
+        </div>
+    </header>
+
+    <!-- Page Title Section -->
+    <section class="page-title-section">
+        <div class="page-title-inner">
+            <h1 class="page-title">AI-Powered IDD Demographic Analysis</h1>
+            <p class="page-subtitle">Using ACS S1810 Cognitive Difficulty data from the US Census Bureau</p>
+        </div>
+    </section>
+
+    <!-- Main Content -->
+    <main class="main-content">
+
+        <!-- Query Input Panel -->
+        <div class="card-panel">
+            <div class="card-header">
+                <h3>Ask About US IDD Demographics</h3>
+            </div>
+            <div class="card-body">
+                <form id="query-form"
+                      hx-post="/ask"
+                      hx-target="#result-container"
+                      hx-swap="innerHTML"
+                      hx-indicator="#query-form"
+                      hx-on::before-request="clearOldResults()">
+
+                    <input type="text"
+                           id="query-input"
+                           name="query"
+                           class="query-input"
+                           placeholder="Enter your question about IDD demographics..."
+                           autocomplete="off"
+                           required>
+
+                    <div class="form-row">
+                        <div class="pills">
+                            <button type="button" class="pill-btn" onclick="setQuery('Show me the national IDD demographic distribution')">National distribution</button>
+                            <button type="button" class="pill-btn" onclick="setQuery('Which states have the highest cognitive difficulty population?')">Highest states</button>
+                            <button type="button" class="pill-btn" onclick="setQuery('Compare IDD demographics across all US states')">All states comparison</button>
+                        </div>
+                        <button type="submit" id="submit-btn" class="analyze-btn">
+                            <span class="submit-btn-text" style="display:flex;align-items:center;gap:8px;">
+                                Analyze
+                                <span class="material-symbols-outlined">search</span>
+                            </span>
+                            <span class="htmx-indicator" style="align-items:center;gap:8px;">
+                                <div class="spinner"></div>
+                                <span>Analyzing...</span>
+                            </span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Pipeline Events Panel (shown during analysis) -->
+        <div id="loading-overlay" class="hidden">
+            <div class="card-panel pipeline-panel">
+                <div class="card-header" style="padding:8px 16px;">
+                    <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;">
+                        <div class="spinner" style="width:16px;height:16px;border-width:2px;"></div>
+                        Pipeline Running
+                    </h3>
+                </div>
+                <div class="card-body">
+                    <div id="pipeline-events"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Result Container (HTMX target) -->
+        <div class="card-panel">
+            <div class="card-header">
+                <h3>Analysis Results</h3>
+                <div style="display:flex;gap:4px;">
+                    <button class="action-icon-btn" id="btn-copy" onclick="copyResults()" title="Copy to clipboard">
+                        <span class="material-symbols-outlined">content_copy</span>
+                    </button>
+                    <button class="action-icon-btn" id="btn-download" onclick="downloadResults()" title="Download analysis">
+                        <span class="material-symbols-outlined">download</span>
+                    </button>
+                    <button class="action-icon-btn" id="btn-share" onclick="shareResults()" title="Share analysis">
+                        <span class="material-symbols-outlined">share</span>
+                    </button>
+                </div>
+            </div>
+            <div class="card-body" id="result-container">
+                <!-- Default empty state -->
+                <div class="result-empty">
+                    <div class="result-empty-icon">
+                        <span class="material-symbols-outlined" style="color:var(--text-muted);font-size:28px;">public</span>
+                    </div>
+                    <h4>Ready to analyze</h4>
+                    <p>Enter a question about US IDD demographics to get started.
+                       The AI will fetch Census data and generate interactive visualizations.</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+        <div class="footer-inner">
+            <div>
+                <p class="footer-text">Data source: US Census Bureau ACS 5-Year Subject Table S1810</p>
+                <p class="footer-text">Powered by Spring AI · Gemini · Plotly</p>
+            </div>
+            <div class="footer-links">
+                <a href="#">Accessibility</a>
+                <a href="#">Privacy Policy</a>
+                <a href="#">Contact Support</a>
+            </div>
+            <div class="footer-brand">© 2026 IDD Census Analyzer</div>
+        </div>
+    </footer>
+
+    <script>
+        // Set a suggested query into the input field
+        function setQuery(query) {
+            document.getElementById('query-input').value = query;
+            document.getElementById('query-input').focus();
+        }
+
+        // Pipeline event definitions with timing (ms) and icons
+        var pipelineSteps = [
+            { delay: 0,     icon: '🚀', text: 'Sending query to Gemini LLM...' },
+            { delay: 2000,  icon: '🤖', text: 'Gemini analyzing query intent...' },
+            { delay: 4000,  icon: '📡', text: 'Fetching Census data from US Census Bureau API...' },
+            { delay: 7000,  icon: '📊', text: 'Processing demographic data...' },
+            { delay: 9000,  icon: '🐍', text: 'Running Python Plotly for visualizations...' },
+            { delay: 12000, icon: '🎨', text: 'Generating interactive charts...' },
+            { delay: 15000, icon: '✨', text: 'Preparing final analysis...' },
+        ];
+
+        var pipelineTimers = [];
+
+        function startPipelineEvents() {
+            var container = document.getElementById('pipeline-events');
+            container.innerHTML = '';
+            pipelineTimers = [];
+
+            pipelineSteps.forEach(function(step) {
+                var timer = setTimeout(function() {
+                    var el = document.createElement('div');
+                    el.className = 'pipeline-event';
+                    el.innerHTML =
+                        '<span class="pipeline-icon">' + step.icon + '</span>' +
+                        '<span class="pipeline-text">' + step.text + '</span>' +
+                        '<span class="pipeline-time">' + new Date().toLocaleTimeString() + '</span>';
+                    container.appendChild(el);
+                    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }, step.delay);
+                pipelineTimers.push(timer);
+            });
+        }
+
+        function stopPipelineEvents() {
+            pipelineTimers.forEach(function(t) { clearTimeout(t); });
+            pipelineTimers = [];
+        }
+
+        // Called by the form's hx-on::before-request attribute
+        function clearOldResults() {
+            var container = document.getElementById('result-container');
+            if (typeof Plotly !== 'undefined') {
+                var oldPlots = container.querySelectorAll('.js-plotly-plot');
+                oldPlots.forEach(function(plot) {
+                    try { Plotly.purge(plot); } catch(e) {}
+                });
+            }
+            container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;padding:32px;color:var(--text-muted);font-size:13px;">Waiting for results...</div>';
+            document.getElementById('loading-overlay').classList.remove('hidden');
+            startPipelineEvents();
+        }
+
+        // Hide pipeline panel when response arrives
+        document.body.addEventListener('htmx:afterRequest', function(evt) {
+            if (evt.detail.elt.id === 'query-form') {
+                stopPipelineEvents();
+                document.getElementById('loading-overlay').classList.add('hidden');
+            }
+        });
+
+        // Purge old Plotly charts before swapping in new content
+        document.body.addEventListener('htmx:beforeSwap', function(evt) {
+            if (evt.detail.target.id === 'result-container') {
+                if (typeof Plotly !== 'undefined') {
+                    var oldPlots = evt.detail.target.querySelectorAll('.js-plotly-plot');
+                    oldPlots.forEach(function(plot) { Plotly.purge(plot); });
+                }
+            }
+        });
+
+        // Re-execute inline scripts after HTMX swaps in new content
+        document.body.addEventListener('htmx:afterSwap', function(evt) {
+            if (evt.detail.target.id === 'result-container') {
+                var scripts = evt.detail.target.querySelectorAll('script');
+                scripts.forEach(function(oldScript) {
+                    if (oldScript.src) return;
+                    var newScript = document.createElement('script');
+                    newScript.textContent = oldScript.textContent;
+                    oldScript.parentNode.replaceChild(newScript, oldScript);
+                });
+
+                function resizePlots() {
+                    if (typeof Plotly !== 'undefined') {
+                        var plots = document.querySelectorAll('.js-plotly-plot');
+                        plots.forEach(function(plot) {
+                            var container = plot.parentElement;
+                            if (container) {
+                                var width = container.clientWidth - 32;
+                                Plotly.relayout(plot, { width: width, height: 450 });
+                            } else {
+                                Plotly.Plots.resize(plot);
+                            }
+                        });
+                    }
+                }
+                setTimeout(resizePlots, 300);
+                setTimeout(resizePlots, 800);
+            }
+        });
+
+        // Responsive: resize Plotly charts when window resizes
+        var resizeTimer;
+        window.addEventListener('resize', function() {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(function() {
+                if (typeof Plotly !== 'undefined') {
+                    var plots = document.querySelectorAll('.js-plotly-plot');
+                    plots.forEach(function(plot) {
+                        var container = plot.parentElement;
+                        if (container) {
+                            var width = container.clientWidth - 32;
+                            Plotly.relayout(plot, { width: width, height: 450 });
+                        }
+                    });
+                }
+            }, 150);
+        });
+        // ===== COPY TO CLIPBOARD (rich HTML + plain text) =====
+        function copyResults() {
+            var container = document.getElementById('result-container');
+            var resultContent = container.querySelector('#result-content');
+            if (!resultContent) { showToast('No analysis to copy', 'warning'); return; }
+
+            var htmlContent = resultContent.innerHTML;
+            var textContent = resultContent.innerText || resultContent.textContent;
+
+            // Wrap with basic styling so pasted content looks good in rich-text apps
+            var styledHtml = '<div style="font-family:Public Sans,Arial,sans-serif;color:#171c1f;line-height:1.6;">' + htmlContent + '</div>';
+
+            // Use ClipboardItem API to write both HTML and plain text
+            if (typeof ClipboardItem !== 'undefined') {
+                var htmlBlob = new Blob([styledHtml], { type: 'text/html' });
+                var textBlob = new Blob([textContent], { type: 'text/plain' });
+                var item = new ClipboardItem({ 'text/html': htmlBlob, 'text/plain': textBlob });
+                navigator.clipboard.write([item]).then(function() {
+                    showToast('Copied with formatting', 'success');
+                    flashButton('btn-copy');
+                }).catch(function() {
+                    // Fallback to plain text
+                    navigator.clipboard.writeText(textContent);
+                    showToast('Copied as plain text', 'success');
+                    flashButton('btn-copy');
+                });
+            } else {
+                // Fallback for older browsers
+                navigator.clipboard.writeText(textContent).then(function() {
+                    showToast('Copied as plain text', 'success');
+                    flashButton('btn-copy');
+                });
+            }
+        }
+
+        // ===== DOWNLOAD ANALYSIS =====
+        function downloadResults() {
+            var container = document.getElementById('result-container');
+            var resultContent = container.querySelector('#result-content');
+            if (!resultContent) { showToast('No analysis to download', 'warning'); return; }
+            var html = '<!DOCTYPE html><html><head><meta charset="utf-8">'
+                + '<title>IDD Census Analysis</title>'
+                + '<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"><\/script>'
+                + '<style>body{font-family:Public Sans,sans-serif;max-width:960px;margin:40px auto;padding:0 24px;color:#171c1f;}</style>'
+                + '</head><body>'
+                + '<h1>IDD Census Analysis Report</h1>'
+                + '<p style="color:#666;">Generated: ' + new Date().toLocaleString() + '</p><hr>'
+                + resultContent.innerHTML
+                + '</body></html>';
+            var blob = new Blob([html], { type: 'text/html' });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = 'idd-census-analysis-' + new Date().toISOString().slice(0,10) + '.html';
+            document.body.appendChild(a); a.click();
+            document.body.removeChild(a); URL.revokeObjectURL(url);
+            showToast('Analysis downloaded', 'success');
+            flashButton('btn-download');
+        }
+
+        // ===== SHARE ANALYSIS =====
+        function shareResults() {
+            var container = document.getElementById('result-container');
+            var resultContent = container.querySelector('#result-content');
+            if (!resultContent) { showToast('No analysis to share', 'warning'); return; }
+            var text = resultContent.innerText || resultContent.textContent;
+            var shareData = {
+                title: 'IDD Census Analysis',
+                text: text.substring(0, 500) + (text.length > 500 ? '...' : ''),
+                url: window.location.href
+            };
+            if (navigator.share) {
+                navigator.share(shareData).then(function() {
+                    flashButton('btn-share');
+                }).catch(function() {});
+            } else {
+                // Fallback: copy URL to clipboard
+                navigator.clipboard.writeText(window.location.href).then(function() {
+                    showToast('Link copied to clipboard', 'success');
+                    flashButton('btn-share');
+                });
+            }
+        }
+
+        // ===== TOAST NOTIFICATION =====
+        function showToast(msg, type) {
+            var existing = document.querySelector('.toast-msg');
+            if (existing) existing.remove();
+            var toast = document.createElement('div');
+            toast.className = 'toast-msg';
+            toast.textContent = msg;
+            var bg = type === 'success' ? '#38a169' : type === 'warning' ? '#d69e2e' : '#2c5282';
+            toast.style.cssText = 'position:fixed;bottom:24px;right:24px;background:' + bg
+                + ';color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;font-weight:600;'
+                + 'box-shadow:0 4px 12px rgba(0,0,0,0.15);z-index:9999;animation:fadeSlideIn 0.3s ease-out;';
+            document.body.appendChild(toast);
+            setTimeout(function() {
+                toast.style.opacity = '0'; toast.style.transition = 'opacity 0.3s';
+                setTimeout(function() { toast.remove(); }, 300);
+            }, 2500);
+        }
+
+        // Brief check-mark flash on a button
+        function flashButton(btnId) {
+            var btn = document.getElementById(btnId);
+            if (!btn) return;
+            var icon = btn.querySelector('.material-symbols-outlined');
+            var original = icon.textContent;
+            icon.textContent = 'check';
+            btn.style.color = '#38a169';
+            setTimeout(function() { icon.textContent = original; btn.style.color = ''; }, 1200);
+        }
+    </script>
+</body>
+</html>
